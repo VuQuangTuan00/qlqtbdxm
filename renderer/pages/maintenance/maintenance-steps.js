@@ -48,7 +48,7 @@ async function renderMaintenanceSteps(container) {
       </div>
 
       <select class="form-control vehicle-filter-select" id="v-type">
-        <option value="">Phân loại</option>
+        <option value="">Ngành Công Binh</option>
        
         ${typeOptions}
       </select>
@@ -62,7 +62,7 @@ async function renderMaintenanceSteps(container) {
       ${_isAdmin() ? `
         <button class="btn btn-outline btn-sm" id="btn-manage-types">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h7l9 9-6 6-9-9V5Z"/><circle cx="8.5" cy="8.5" r="1.2"/></svg>
-          Phân loại
+          Thêm Ngành
         </button>
         <button class="btn btn-primary" id="btn-add-vehicle">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
@@ -332,7 +332,7 @@ function _renderDetailPage(container, v, techItems, normItems, typeItems, active
           </div>
           <div class="card-body" style="padding:var(--space-3);">
             <div style="margin-bottom:var(--space-3);">
-              <span class="text-xs text-muted">Loại hiện tại: </span>
+              <span class="text-xs text-muted">Ngành hiện tại: </span>
               <span class="badge ${v.vehicle_type_name ? 'badge-info' : 'badge-neutral'}" style="font-size:11px;">
                 ${v.vehicle_type_name || 'Chưa phân loại'}
               </span>
@@ -665,7 +665,7 @@ function openUploadForm(item, activeTab, onRefresh) {
       border:2px dashed var(--border-color-dark);border-radius:var(--border-radius);
       padding:var(--space-8);text-align:center;cursor:pointer;
       transition:all var(--transition-base);background:var(--bg-table-header);">
-      <div class="upload-file-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v5h4M12 17V10m0 0-3 3m3-3 3 3"/></svg></div>
+      <div class="upload-file-icon"><i class="fa-solid fa-folder-open" aria-hidden="true"></i></div>
       <div class="text-sm fw-medium" style="color:var(--text-secondary);">Kéo-thả file PDF vào đây</div>
       <div class="text-xs text-muted" style="margin-top:var(--space-1);">hoặc nhấn để chọn file (tối đa 25MB)</div>
       <input type="file" id="pdf-file-input" accept="application/pdf" style="display:none;" />
@@ -989,13 +989,14 @@ async function openVehicleTypeManager() {
     wrap.querySelectorAll('.btn-tm-delete').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const confirmed = await modal.confirm({
-          title: 'Xóa phân loại', type: 'danger', confirmText: 'Xóa',
-          message: `Xóa phân loại "${btn.dataset.name}"?`,
-          sub: 'Các xe đang dùng phân loại này sẽ được đặt về "Chưa phân loại".',
+          title: 'Xóa Ngành', type: 'danger', confirmText: 'Xóa',
+          message: `Bạn có chắc chắn muốn xóa!"${btn.dataset.name}"?`,
+          sub: 'Bạn không thể xóa nếu dữ liệu đang tham chiếu đến ngành này".',
         });
         if (!confirmed) return;
         const res = await window.electronAPI.invoke('vehicleType:delete', { id: parseInt(btn.dataset.id) });
-        if (res.success) { toast.success('Đã xóa phân loại'); _refresh(); }
+        if (res.success) { toast.success('Đã xóa'); _refresh(); }
+        else if (res.code === 'FOREIGN_KEY_CONFLICT') toast.error('Không thể xóa');
         else toast.error('Lỗi', res.error);
       });
     });
@@ -1027,7 +1028,7 @@ function openVehicleTypeForm(item, onSave) {
   const content = document.createElement('div');
   content.innerHTML = `
     <div class="form-group">
-      <label class="form-label required">Tên phân loại</label>
+      <label class="form-label required">Ngành</label>
       <input type="text" class="form-control" id="vtf-name"
         value="${item?.vehicle_type_name || ''}" placeholder="VD: Xe tải hạng nặng" />
     </div>
@@ -1044,7 +1045,7 @@ function openVehicleTypeForm(item, onSave) {
         class: 'btn-primary',
         action: async (close) => {
           const name = content.querySelector('#vtf-name').value.trim();
-          if (!name) { toast.warning('Thiếu thông tin', 'Vui lòng nhập tên phân loại'); return; }
+          if (!name) { toast.warning('Thiếu thông tin', 'Vui lòng nhập tên'); return; }
           const res = await window.electronAPI.invoke('vehicleType:update', {
             id: item.vehicle_type_id, data: { vehicle_type_name: name },
           });

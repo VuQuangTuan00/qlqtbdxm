@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-function loadVehicleService({ techRepo, normRepo, fileStorageCalls }) {
+function loadVehicleService({ techRepo, normRepo, vehicleTypeRepo, fileStorageCalls }) {
   const servicePath = require.resolve('../../../main/services/vehicle.service');
   const paths = [
     servicePath,
@@ -27,7 +27,7 @@ function loadVehicleService({ techRepo, normRepo, fileStorageCalls }) {
     [paths[2], emptyRepository],
     [paths[3], techRepo],
     [paths[4], normRepo],
-    [paths[5], emptyRepository],
+    [paths[5], vehicleTypeRepo || emptyRepository],
     [paths[6], {
       getDb() {
         return { async query() { return { rows: [{ c: 0 }], rowCount: 0 }; } };
@@ -60,6 +60,45 @@ function loadVehicleService({ techRepo, normRepo, fileStorageCalls }) {
   }
   return service;
 }
+
+test('vehicle type delete returns a user-friendly error for SQL Server foreign key conflicts', async () => {
+  const service = loadVehicleService({
+    techRepo: {},
+    normRepo: {},
+    vehicleTypeRepo: {
+      async exists() { return true; },
+      async delete() {
+        const error = new Error(
+          "The DELETE statement conflicted with the REFERENCE constraint 'fk_vehicle_type'."
+        );
+        error.number = 547;
+        throw error;
+      },
+    },
+    fileStorageCalls: [],
+  });
+
+  assert.deepEqual(await service.deleteVehicleType(3), {
+    success: false,
+    error: 'Không thể xóa',
+    code: 'FOREIGN_KEY_CONFLICT',
+  });
+});
+
+test('vehicle type delete rethrows errors unrelated to foreign key conflicts', async () => {
+  const databaseError = new Error('Database connection lost');
+  const service = loadVehicleService({
+    techRepo: {},
+    normRepo: {},
+    vehicleTypeRepo: {
+      async exists() { return true; },
+      async delete() { throw databaseError; },
+    },
+    fileStorageCalls: [],
+  });
+
+  await assert.rejects(service.deleteVehicleType(3), (error) => error === databaseError);
+});
 
 test('list normalizes rows from only the selected maintenance repository', async () => {
   const calls = [];

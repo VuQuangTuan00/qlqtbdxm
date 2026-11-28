@@ -855,9 +855,10 @@
   color: var(--color-primary);
 }
 
-#app .upload-file-icon svg {
+#app .upload-file-icon i {
   width: 42px;
   height: 42px;
+  font-size: 42px;
 }
 
 #app .image-placeholder {

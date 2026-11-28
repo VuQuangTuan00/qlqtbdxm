@@ -438,11 +438,11 @@ async function createVehicleType(data) {
   const { vehicle_type_name } = data;
   if (!vehicle_type_name?.trim()) return fail('Thiếu tên');
   const item = await vehicleTypeRepo.create({ vehicle_type_name: vehicle_type_name.trim() });
-  return ok(item, 'Đã thêm phân loại cho xe');
+  return ok(item, 'Đã thêm ngành');
 }
 
 async function updateVehicleType(id, data) {
-  if (!(await vehicleTypeRepo.exists(id))) return fail('Không tìm thấy phân loại');
+  if (!(await vehicleTypeRepo.exists(id))) return fail('Không tìm thấy ngành');
   const { vehicle_type_name } = data;
   if (!vehicle_type_name?.trim()) return fail('Thiếu tên');
   const item = await vehicleTypeRepo.update(id, { vehicle_type_name: vehicle_type_name.trim() });
@@ -450,9 +450,21 @@ async function updateVehicleType(id, data) {
 }
 
 async function deleteVehicleType(id) {
-  if (!(await vehicleTypeRepo.exists(id))) return fail('Không tìm thấy phân loại');
-  await vehicleTypeRepo.delete(id);
-  return ok(null, 'Đã xóa phân loại');
+  if (!(await vehicleTypeRepo.exists(id))) return fail('Không tìm thấy ngành');
+  try {
+    await vehicleTypeRepo.delete(id);
+  } catch (error) {
+    const errorNumber = error.number ?? error.originalError?.info?.number;
+    if (
+      errorNumber === 547 &&
+      /DELETE statement conflicted with the REFERENCE constraint/i.test(error.message || '')
+    ) {
+      logger.warn(`[Vehicle] Không thể xóa ngành ${id} do đang được tham chiếu: ${error.message}`);
+      return fail('Không thể xóa', 'FOREIGN_KEY_CONFLICT');
+    }
+    throw error;
+  }
+  return ok(null, 'Đã xóa');
 }
 
 // ── Audit ───────────────────────────────────────────────────────
