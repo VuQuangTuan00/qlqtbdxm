@@ -11,7 +11,7 @@ const fileStorage = require('./file-storage.service');
 const execFileAsync = promisify(execFile);
 const BACKUP_FOLDERS = ['vehicle-images', 'maintenance-files'];
 const RESTORE_FOLDERS = BACKUP_FOLDERS;
-const EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.doc', '.docx'];
+const EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.doc', '.docx', '.xls', '.xlsx'];
 const ARCHIVE_MAX_ENTRIES = 10000;
 const ARCHIVE_MAX_ENTRY_BYTES = 5 * 1024 * 1024 * 1024;
 const ARCHIVE_MAX_TOTAL_UNCOMPRESSED_BYTES = 10 * 1024 * 1024 * 1024;
@@ -192,16 +192,24 @@ try {
   foreach ($entry in $zip.Entries) {
     $entryName = $entry.FullName.Replace([char]92, [char]47)
     if ($entryName -match '^([^/]+)/$' -and $folders -contains $Matches[1]) { continue }
-    if ($entryName -notmatch '^(vehicle-images|maintenance-files)/([^/]+)$') { throw "Duong dan trong ZIP khong hop le: $entryName" }
+    if ($entryName -notmatch '^(vehicle-images|maintenance-files)/(.+)$') { throw "Duong dan trong ZIP khong hop le: $entryName" }
     $folder = $Matches[1]
-    $fileName = $Matches[2]
-    if ($fileName.Contains('..') -or $fileName -eq '.' -or $fileName -eq '..') { throw "Ten file khong hop le: $fileName" }
+    $relativeFilePath = $Matches[2]
+    $pathSegments = @($relativeFilePath.Split([char]47))
+    foreach ($segment in $pathSegments) {
+      if (-not $segment -or $segment -eq '.' -or $segment -eq '..' -or
+          $segment.IndexOfAny([System.IO.Path]::GetInvalidFileNameChars()) -ge 0) {
+        throw "Ten file khong hop le: $relativeFilePath"
+      }
+    }
+    $fileName = $pathSegments[-1]
     if ([System.IO.Path]::GetExtension($fileName).ToLowerInvariant() -notin $extensions) { throw "Dinh dang file khong duoc ho tro: $fileName" }
-    $key = "$folder/$fileName"
+    $key = "$folder/$relativeFilePath"
     if (-not $names.Add($key)) { throw "ZIP co file trung lap: $key" }
     $tempFolder = Join-Path $temp $folder
     New-Item -ItemType Directory -Path $tempFolder -Force | Out-Null
-    $tempFile = Join-Path $tempFolder $fileName
+    $tempFile = Join-Path $tempFolder $relativeFilePath
+    New-Item -ItemType Directory -Path (Split-Path -Parent $tempFile) -Force | Out-Null
     [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $tempFile, $false)
   }
 

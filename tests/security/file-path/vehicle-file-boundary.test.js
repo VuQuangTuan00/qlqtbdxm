@@ -43,7 +43,10 @@ function loadVehicleService(
   });
   const replacements = new Map([
     [require.resolve('electron'), electron],
-    [require.resolve('../../../main/repositories/vehicle.repository'), vehicleRepo],
+    [require.resolve('../../../main/repositories/vehicle.repository'), {
+      async findByName() { return null; },
+      ...vehicleRepo,
+    }],
     [require.resolve('../../../main/repositories/tech-process-maintenance.repository'), techProcessRepo],
     [require.resolve('../../../main/repositories/norm-ktkt-maintenance.repository'), normKtktRepo],
     [require.resolve('../../../main/repositories/vehicle-type.repository'), emptyRepo],
@@ -200,7 +203,7 @@ test('norm KT-KT file operations use only the norm maintenance repository', asyn
     assert.equal(Object.keys(calls.find((call) => Array.isArray(call))[1]).sort().join(','),
       'norm_ktkt_file_name,norm_ktkt_file_path');
     assert.equal(item.norm_ktkt_file_path, null);
-    assert.equal(fs.readdirSync(path.join(userData, 'maintenance-files')).length, 0);
+    assert.equal(fs.readdirSync(path.join(userData, 'maintenance-files', 'pdf')).length, 0);
   });
 });
 
@@ -251,7 +254,9 @@ test('a failed PDF metadata update removes the new file and preserves the old fi
       /database update failed/
     );
     assert.equal(fs.readFileSync(oldPath, 'utf8'), '%PDF-1.4 old');
-    assert.deepEqual(fs.readdirSync(pdfDir), ['old.pdf']);
+    assert.deepEqual(fs.readdirSync(pdfDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile()).map((entry) => entry.name), ['old.pdf']);
+    assert.deepEqual(fs.readdirSync(path.join(pdfDir, 'pdf')), []);
   });
 });
 
@@ -295,7 +300,9 @@ test('a zero-row metadata update preserves the existing PDF during replacement o
 
     assert.equal(deleteResult.success, false);
     assert.equal(fs.readFileSync(oldPath, 'utf8'), '%PDF-1.4 old');
-    assert.deepEqual(fs.readdirSync(pdfDir), ['old.pdf']);
+    assert.deepEqual(fs.readdirSync(pdfDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile()).map((entry) => entry.name), ['old.pdf']);
+    assert.deepEqual(fs.readdirSync(path.join(pdfDir, 'pdf')), []);
   });
 });
 
@@ -341,6 +348,55 @@ test('vehicle image upload rejects a fake image before writing or calling the re
     assert.equal(result.success, false);
     assert.equal(createCalled, false);
     assert.equal(fs.existsSync(path.join(userData, 'vehicle-images')), false);
+  });
+});
+
+test('maintenance upload stores valid XLS and XLSX files under the Excel subfolder', async () => {
+  const samples = [
+    { file_name: 'legacy.xls', file_buffer: Buffer.from('d0cf11e0a1b11ae1', 'hex') },
+    { file_name: 'workbook.xlsx', file_buffer: Buffer.from('504b0304payload', 'hex') },
+  ];
+
+  for (const sample of samples) {
+    await withTempDir('vehicle-excel-upload-', async (userData) => {
+      const item = { tech_process_file_path: null, tech_process_file_name: null };
+      const service = loadVehicleService(userData, {
+        async findById() { return item; },
+        async update(_id, data) { Object.assign(item, data); return item; },
+      });
+
+      const result = await service.uploadFile(1, 'tech_process', sample, 7);
+
+      assert.equal(result.success, true);
+      assert.match(item.tech_process_file_path, /^maintenance-files\/excel\/.+\.(xls|xlsx)$/);
+      const savedPath = path.join(userData, ...item.tech_process_file_path.split('/'));
+      assert.equal(fs.readFileSync(savedPath).toString(), sample.file_buffer.toString());
+
+      const read = await service.readFile(1, 'tech_process');
+      assert.equal(Buffer.from(read.data.base64, 'base64').toString(), sample.file_buffer.toString());
+      assert.equal((await service.deleteFile(1, 'tech_process', 7)).success, true);
+      assert.equal(fs.existsSync(savedPath), false);
+    });
+  }
+});
+
+test('maintenance Excel upload rejects mismatched file signatures', async () => {
+  await withTempDir('vehicle-excel-invalid-', async (userData) => {
+    let updateCalled = false;
+    const service = loadVehicleService(userData, {
+      async findById() { return { tech_process_file_path: null }; },
+      async update() { updateCalled = true; },
+    });
+
+    const result = await service.uploadFile(1, 'tech_process', {
+      file_name: 'workbook.xlsx',
+      file_buffer: Buffer.from('<script>not a workbook</script>'),
+    }, 7);
+
+    assert.equal(result.success, false);
+    assert.match(result.error, /định dạng Excel/i);
+    assert.equal(updateCalled, false);
+    assert.equal(fs.existsSync(path.join(userData, 'maintenance-files')), false);
   });
 });
 
@@ -579,7 +635,7 @@ test('new image and PDF files are written to shared storage while repositories r
     assert.equal(imageResult.success, true);
     assert.equal(pdfResult.success, true);
     assert.match(createdVehicles[0].img_path, /^vehicle-images\/[A-Za-z0-9_-]+_\d+_[0-9a-f-]+\.png$/);
-    assert.match(maintenanceUpdates[0].tech_process_file_path, /^maintenance-files\/[A-Za-z0-9_-]+_\d+_[0-9a-f-]+\.pdf$/);
+    assert.match(maintenanceUpdates[0].tech_process_file_path, /^maintenance-files\/pdf\/[A-Za-z0-9_-]+_\d+_[0-9a-f-]+\.pdf$/);
     assert.equal(fs.existsSync(path.join(storageRoot, ...createdVehicles[0].img_path.split('/'))), true);
     assert.equal(
       fs.existsSync(path.join(storageRoot, ...maintenanceUpdates[0].tech_process_file_path.split('/'))),

@@ -31,7 +31,7 @@ const MAINTENANCE_TYPES = {
     filePathField: 'norm_ktkt_file_path',
   },
 };
-const MAX_PDF_SIZE = 50 * 1024 * 1024;
+const MAX_MAINTENANCE_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 
 // ── Helpers file ────────────────────────────────────────────────
@@ -40,8 +40,9 @@ function _vehicleImgDir() {
   return fileStorage.ensureFolder('vehicle-images');
 }
 
-function _pdfDir() {
-  return fileStorage.ensureFolder('maintenance-files');
+function _maintenanceDir(fileType) {
+  const subfolder = fileType === 'pdf' ? 'pdf' : 'excel';
+  return fileStorage.ensureFolder(`maintenance-files/${subfolder}`);
 }
 
 function _saveFile(dir, originalName, buffer, expectedFolder) {
@@ -109,13 +110,32 @@ function _validatePdf(fileName, buffer) {
   if (path.extname(fileName).toLowerCase() !== '.pdf') {
     return 'Chỉ chấp nhận file PDF';
   }
-  if (!buffer.length || buffer.length > MAX_PDF_SIZE) {
-    return `File PDF phải có dung lượng từ 1 byte đến ${MAX_PDF_SIZE / (1024 * 1024)} MB`;
+  if (!buffer.length || buffer.length > MAX_MAINTENANCE_FILE_SIZE) {
+    return `File PDF phải có dung lượng từ 1 byte đến ${MAX_MAINTENANCE_FILE_SIZE / (1024 * 1024)} MB`;
   }
   if (!buffer.subarray(0, 1024).toString('latin1').includes('%PDF-')) {
     return 'Nội dung file không đúng định dạng PDF';
   }
   return null;
+}
+
+function _validateExcel(fileName, buffer) {
+  const extension = path.extname(fileName).toLowerCase();
+  if (!['.xls', '.xlsx'].includes(extension)) {
+    return 'Chỉ chấp nhận file Excel .xls hoặc .xlsx';
+  }
+  if (!buffer.length || buffer.length > MAX_MAINTENANCE_FILE_SIZE) {
+    return `File Excel phải có dung lượng từ 1 byte đến ${MAX_MAINTENANCE_FILE_SIZE / (1024 * 1024)} MB`;
+  }
+
+  const isLegacyXls = buffer.length >= 8
+    && buffer.subarray(0, 8).equals(Buffer.from('d0cf11e0a1b11ae1', 'hex'));
+  const isXlsx = buffer.length >= 4
+    && buffer[0] === 0x50 && buffer[1] === 0x4b
+    && [0x03, 0x05, 0x07].includes(buffer[2])
+    && [0x04, 0x06, 0x08].includes(buffer[3]);
+  const signatureMatches = extension === '.xls' ? isLegacyXls : isXlsx;
+  return signatureMatches ? null : 'Nội dung file không đúng định dạng Excel';
 }
 
 function _validateImage(fileName, buffer) {
@@ -350,10 +370,14 @@ async function uploadFile(id, tab, fileData, userId) {
 
   const oldPath = item[type.filePathField];
   const buf   = Buffer.from(file_buffer);
-  const validationError = _validatePdf(file_name, buf);
+  const extension = path.extname(file_name).toLowerCase();
+  const isPdf = extension === '.pdf';
+  const validationError = isPdf ? _validatePdf(file_name, buf) : _validateExcel(file_name, buf);
   if (validationError) return fail(validationError);
 
-  const saved = _saveFile(_pdfDir(), file_name, buf, 'maintenance-files');
+  const fileType = isPdf ? 'pdf' : 'excel';
+  const expectedFolder = `maintenance-files/${fileType}`;
+  const saved = _saveFile(_maintenanceDir(fileType), file_name, buf, expectedFolder);
   const storedPath = saved.storedPath;
 
   const updateData = {

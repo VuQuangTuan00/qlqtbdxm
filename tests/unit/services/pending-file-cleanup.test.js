@@ -70,6 +70,19 @@ test('a locked file is queued once and removed by a later retry', async () => {
   });
 });
 
+test('cleanup supports files inside the new maintenance subfolders', async () => {
+  await withTempDir('cleanup-maintenance-nested-', async (userData) => {
+    const excelDir = path.join(userData, 'maintenance-files', 'excel');
+    fs.mkdirSync(excelDir, { recursive: true });
+    const workbookPath = path.join(excelDir, 'workbook.xlsx');
+    fs.writeFileSync(workbookPath, 'workbook');
+    const service = createService(userData);
+
+    assert.equal(service.deleteOrQueue(workbookPath), true);
+    assert.equal(fs.existsSync(workbookPath), false);
+  });
+});
+
 test('retry drops a queued path when the file no longer exists', async () => {
   await withTempDir('cleanup-missing-', async (userData) => {
     const imageDir = path.join(userData, 'vehicle-images');

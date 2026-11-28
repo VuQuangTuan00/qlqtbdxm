@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const XLSX = require('@e965/xlsx');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -64,5 +65,48 @@ test('PDF delete confirmation stays above the viewer and closes only after succe
   assert.match(maintenanceSource, /if \(!confirmed\) return false;/);
   assert.match(maintenanceSource, /if \(delRes\.success\)[\s\S]*return true;/);
   assert.match(maintenanceSource, /toast\.error\('Lỗi', delRes\.error\);\s*return false;/);
+});
+
+test('document viewer renders XLS and XLSX workbooks locally with bounded, text-only tables', () => {
+  const source = read('renderer/js/components/pdf-preview-modal.js');
+  const maintenanceSource = read('renderer/pages/maintenance/maintenance-steps.js');
+  const html = read('renderer/index.html');
+
+  assert.match(source, /const XLSX_JS_URL\s+= '\.\.\/node_modules\/@e965\/xlsx\/dist\/xlsx\.full\.min\.js'/);
+  assert.match(source, /XLSX\.read\(bytes,[\s\S]*sheetRows:\s*1000/);
+  assert.match(source, /workbook\.SheetNames\.forEach/);
+  assert.match(source, /id="excel-sheet-select"/);
+  assert.match(source, /function renderSheet\(sheetName\)/);
+  assert.match(source, /cell\.textContent = value === undefined \|\| value === null \? '' : String\(value\)/);
+  assert.match(source, /window\.documentPreview = pdfPreview/);
+  assert.match(maintenanceSource, /accept="\.pdf,\.xls,\.xlsx/);
+  assert.match(maintenanceSource, /window\.documentPreview\.open/);
+  assert.match(html, /script-src 'self'/);
+});
+
+test('local spreadsheet parser reads legacy XLS and XLSX workbooks', () => {
+  const source = {
+    SheetNames: ['Data'],
+    Sheets: { Data: XLSX.utils.aoa_to_sheet([['Name', 'Value'], ['Example', 42]]) },
+  };
+
+  for (const bookType of ['xls', 'xlsx']) {
+    const bytes = XLSX.write(source, { type: 'buffer', bookType });
+    const workbook = XLSX.read(bytes, { type: 'buffer', sheetRows: 1000 });
+    assert.equal(workbook.SheetNames[0], 'Data');
+    assert.equal(workbook.Sheets.Data.B2.v, 42);
+  }
+});
+
+test('local spreadsheet parser bounds parsed worksheet rows and retains the original range', () => {
+  const rows = Array.from({ length: 1100 }, (_value, index) => [index]);
+  const bytes = XLSX.write({
+    SheetNames: ['Data'],
+    Sheets: { Data: XLSX.utils.aoa_to_sheet(rows) },
+  }, { type: 'buffer', bookType: 'xlsx' });
+  const workbook = XLSX.read(bytes, { type: 'buffer', sheetRows: 1000 });
+
+  assert.equal(workbook.Sheets.Data['!ref'], 'A1:A1000');
+  assert.equal(workbook.Sheets.Data['!fullref'], 'A1:A1100');
 });
 

@@ -17,6 +17,7 @@
   "author": "Lữ Đoàn Công Binh 279",
   "license": "MIT",
   "dependencies": {
+    "@e965/xlsx": "^0.20.3",
     "@fortawesome/fontawesome-free": "^7.3.1",
     "bcryptjs": "^2.4.3",
     "electron-log": "^5.1.2",

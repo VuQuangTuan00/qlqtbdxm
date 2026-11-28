@@ -1114,6 +1114,12 @@
   gap: 8px;
 }
 
+#excel-sheet-select {
+  width: auto;
+  min-width: 150px;
+  max-width: 280px;
+}
+
 .pdf-page-info,
 .pdf-zoom-info {
   min-width: 62px;
@@ -1273,6 +1279,60 @@
   justify-content: center;
   flex: 1 1 auto;
   overflow: auto;
+}
+
+.pdf-viewer-scroll.is-excel {
+  display: block;
+  padding: 18px;
+}
+
+.excel-sheet-scroll {
+  width: 100%;
+  min-height: 100%;
+  overflow: auto;
+}
+
+.excel-sheet {
+  width: max-content;
+  min-width: 100%;
+}
+
+.excel-sheet-table {
+  border-collapse: collapse;
+  color: #173B57;
+  background: #FFFFFF;
+  font-size: 12px;
+}
+
+.excel-sheet-table th,
+.excel-sheet-table td {
+  min-width: 90px;
+  max-width: 320px;
+  padding: 6px 9px;
+  border: 1px solid #D4E1EA;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.excel-sheet-table thead th {
+  position: sticky;
+  top: 0;
+  color: #365A75;
+  background: #EEF5FA;
+  text-align: center;
+  z-index: 1;
+}
+
+.excel-sheet-table tbody th {
+  min-width: 42px;
+  color: #365A75;
+  background: #F7FBFE;
+  text-align: right;
+}
+
+.excel-sheet-table tbody tr:nth-child(even) td {
+  background: #F8FBFD;
 }
 
 .pdf-loading {

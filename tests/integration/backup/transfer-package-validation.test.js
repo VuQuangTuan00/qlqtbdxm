@@ -86,6 +86,33 @@ test('transfer import rejects a package without a manifest before touching share
   });
 });
 
+test('ordinary ZIP import supports legacy flat files and nested Excel folders', async (t) => {
+  if (process.platform !== 'win32') return;
+  await withTempDir('archive-maintenance-folders-', async (root) => {
+    const userData = path.join(root, 'profile');
+    fs.mkdirSync(userData);
+    const archive = path.join(root, 'maintenance-files.zip');
+    try {
+      createZipWithEntries(archive, [
+        { name: 'maintenance-files/legacy.pdf', content: 'legacy pdf' },
+        { name: 'maintenance-files/pdf/new.pdf', content: 'new pdf' },
+        { name: 'maintenance-files/excel/old.xls', content: 'xls workbook' },
+        { name: 'maintenance-files/excel/new.xlsx', content: 'xlsx workbook' },
+      ]);
+    } catch (error) {
+      if (error.code === 'EPERM') { t.skip('PowerShell is blocked by the managed sandbox'); return; }
+      throw error;
+    }
+
+    await loadArchiveService(userData).importFiles(archive);
+
+    assert.equal(fs.readFileSync(path.join(userData, 'maintenance-files', 'legacy.pdf'), 'utf8'), 'legacy pdf');
+    assert.equal(fs.readFileSync(path.join(userData, 'maintenance-files', 'pdf', 'new.pdf'), 'utf8'), 'new pdf');
+    assert.equal(fs.readFileSync(path.join(userData, 'maintenance-files', 'excel', 'old.xls'), 'utf8'), 'xls workbook');
+    assert.equal(fs.readFileSync(path.join(userData, 'maintenance-files', 'excel', 'new.xlsx'), 'utf8'), 'xlsx workbook');
+  });
+});
+
 test('transfer import rejects a checksum mismatch before touching shared storage', async (t) => {
   if (process.platform !== 'win32') return;
   await withTempDir('archive-checksum-', async (root) => {
@@ -135,12 +162,16 @@ test('exported transfer package reads and restores shared storage independently 
     const imageDir = path.join(sourceStorage, 'vehicle-images');
     const maintenanceDir = path.join(sourceStorage, 'maintenance-files');
     const nestedMaintenanceDir = path.join(maintenanceDir, 'manuals');
+    const excelDir = path.join(maintenanceDir, 'excel');
     fs.mkdirSync(imageDir, { recursive: true });
     fs.mkdirSync(maintenanceDir, { recursive: true });
     fs.mkdirSync(nestedMaintenanceDir, { recursive: true });
+    fs.mkdirSync(excelDir, { recursive: true });
     fs.mkdirSync(destinationStorage);
     fs.writeFileSync(path.join(imageDir, 'vehicle.png'), 'image payload');
     fs.writeFileSync(path.join(nestedMaintenanceDir, 'procedure.pdf'), 'pdf payload');
+    fs.writeFileSync(path.join(excelDir, 'legacy.xls'), Buffer.from('d0cf11e0a1b11ae1', 'hex'));
+    fs.writeFileSync(path.join(excelDir, 'workbook.xlsx'), 'xlsx payload');
     const sourceBak = path.join(root, 'source.bak');
     fs.writeFileSync(sourceBak, 'database payload');
     const archive = path.join(root, 'transfer.zip');
@@ -153,6 +184,11 @@ test('exported transfer package reads and restores shared storage independently 
 
       assert.equal(fs.readFileSync(path.join(destinationStorage, 'vehicle-images', 'vehicle.png'), 'utf8'), 'image payload');
       assert.equal(fs.readFileSync(path.join(destinationStorage, 'maintenance-files', 'manuals', 'procedure.pdf'), 'utf8'), 'pdf payload');
+      assert.deepEqual(
+        fs.readFileSync(path.join(destinationStorage, 'maintenance-files', 'excel', 'legacy.xls')),
+        Buffer.from('d0cf11e0a1b11ae1', 'hex'),
+      );
+      assert.equal(fs.readFileSync(path.join(destinationStorage, 'maintenance-files', 'excel', 'workbook.xlsx'), 'utf8'), 'xlsx payload');
       assert.equal(fs.existsSync(destinationBak), false);
       assert.equal(fileResult.backupPath, null);
 

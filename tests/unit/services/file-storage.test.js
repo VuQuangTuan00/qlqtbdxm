@@ -75,6 +75,33 @@ test('stored paths are relative, folder-scoped, and cannot escape the shared roo
   });
 });
 
+test('maintenance storage supports split folders and preserves legacy flat paths', async () => {
+  await withTempDir('shared-storage-maintenance-folders-', async (root) => {
+    const service = createFileStorageService({
+      readConfig: () => ({ fileStorageRoot: root }),
+      normalizeRoot: (value) => path.resolve(value),
+    });
+    const pdfDir = service.ensureFolder('maintenance-files/pdf');
+    const excelDir = service.ensureFolder('maintenance-files/excel');
+    const pdfPath = path.join(pdfDir, 'procedure.pdf');
+    const excelPath = path.join(excelDir, 'table.xls');
+    const legacyPath = path.join(service.ensureFolder('maintenance-files'), 'legacy.pdf');
+    fs.writeFileSync(pdfPath, '%PDF-1.4');
+    fs.writeFileSync(excelPath, Buffer.from('d0cf11e0a1b11ae1', 'hex'));
+    fs.writeFileSync(legacyPath, '%PDF-1.4');
+
+    assert.equal(service.toStoredPath(pdfPath, 'maintenance-files/pdf'), 'maintenance-files/pdf/procedure.pdf');
+    assert.equal(service.toStoredPath(excelPath, 'maintenance-files/excel'), 'maintenance-files/excel/table.xls');
+    assert.equal(service.resolveStoredPath('maintenance-files/pdf/procedure.pdf', 'maintenance-files'), pdfPath);
+    assert.equal(service.resolveStoredPath('maintenance-files/excel/table.xls', 'maintenance-files'), excelPath);
+    assert.equal(service.resolveStoredPath('maintenance-files/legacy.pdf', 'maintenance-files'), legacyPath);
+    assert.throws(
+      () => service.resolveStoredPath('maintenance-files/other/file.pdf', 'maintenance-files'),
+      /không hợp lệ/i,
+    );
+  });
+});
+
 test('a symlink inside shared storage cannot escape its approved folder', async (t) => {
   await withTempDir('shared-storage-link-', async (root) => {
     const service = createFileStorageService({

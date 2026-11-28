@@ -6,36 +6,68 @@
 const pdfPreview = (() => {
   const PDF_JS_URL     = 'assets/vendor/pdfjs/pdf.min.js';
   const PDF_WORKER_URL = 'assets/vendor/pdfjs/pdf.worker.min.js';
+  const XLSX_JS_URL  = '../node_modules/@e965/xlsx/dist/xlsx.full.min.js';
 
-  let _loaded  = false;
-  let _loading = null;
+  let _pdfLoaded = false;
+  let _pdfLoading = null;
+  let _xlsxLoaded = false;
+  let _xlsxLoading = null;
 
   function _loadPdfJs() {
-    if (_loaded) return Promise.resolve();
-    if (_loading) return _loading;
-    _loading = new Promise((resolve, reject) => {
+    if (_pdfLoaded) return Promise.resolve();
+    if (_pdfLoading) return _pdfLoading;
+    _pdfLoading = new Promise((resolve, reject) => {
       const s = document.createElement('script');
       s.src = PDF_JS_URL;
       s.onload = () => {
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDF_WORKER_URL;
-        _loaded = true;
+        _pdfLoaded = true;
         resolve();
       };
       s.onerror = () => reject(new Error('Không tải được pdf.js'));
       document.head.appendChild(s);
     });
-    return _loading;
+    return _pdfLoading;
   }
 
-  async function open({ title, subtitle, base64, fileName, onDelete, onOpenExternal }) {
+  function _loadXlsx() {
+    if (_xlsxLoaded) return Promise.resolve();
+    if (_xlsxLoading) return _xlsxLoading;
+    _xlsxLoading = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = XLSX_JS_URL;
+      script.onload = () => {
+        if (!window.XLSX) {
+          reject(new Error('Không tải được thư viện Excel'));
+          return;
+        }
+        _xlsxLoaded = true;
+        resolve();
+      };
+      script.onerror = () => reject(new Error('Không tải được thư viện Excel'));
+      document.head.appendChild(script);
+    });
+    return _xlsxLoading;
+  }
+
+  async function open({ title, subtitle, base64, fileName, type, onDelete, onOpenExternal }) {
+    const extension = (type || fileName?.split('.').pop() || '').toLowerCase();
+    const isPdf = extension === 'pdf';
+    const isExcel = ['xls', 'xlsx'].includes(extension);
+    if (!isPdf && !isExcel) {
+      toast.error('Lỗi mở tài liệu', 'Định dạng file không được hỗ trợ');
+      return;
+    }
+
     try {
-      await _loadPdfJs();
-    } catch {
+      if (isPdf) await _loadPdfJs();
+      else await _loadXlsx();
+    } catch (error) {
       if (onOpenExternal) {
         try {
           const result = await onOpenExternal();
           if (result.success) {
-            toast.info('Đã mở bằng ứng dụng mặc định', 'Không tải được thư viện xem PDF cục bộ.');
+            toast.info('Đã mở bằng ứng dụng mặc định', error.message);
           } else {
             toast.error('Lỗi mở file', result.error);
           }
@@ -44,7 +76,7 @@ const pdfPreview = (() => {
         }
         return;
       }
-      toast.error('Lỗi', 'Không thể tải thư viện xem PDF. Kiểm tra kết nối mạng.');
+      toast.error('Lỗi', error.message);
       return;
     }
 
@@ -53,6 +85,7 @@ const pdfPreview = (() => {
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
 
     let pdfDoc    = null;
+    let workbook = null;
     let curPage   = 1;
     let scale     = 1.2;
     let rendering = false;
@@ -79,11 +112,11 @@ const pdfPreview = (() => {
     overlay.innerHTML = `
       <div id="pdf-toolbar" class="pdf-toolbar">
         <div class="pdf-file-info">
-          <div class="pdf-file-name" style="font-size:13px;font-weight:600;">${title}</div>
-         
+          <div id="preview-file-name" class="pdf-file-name" style="font-size:13px;font-weight:600;"></div>
+          <div id="preview-file-subtitle" class="pdf-file-subtitle" style="font-size:11px;"></div>
         </div>
 
-        <div class="pdf-toolbar-group">
+        <div id="pdf-controls" class="pdf-toolbar-group">
           <button id="pdf-toggle-thumbnails" class="_pdf-btn" type="button"
             title="Ẩn/hiện danh sách trang" aria-label="Ẩn/hiện danh sách trang"
             aria-controls="pdf-thumbnail-panel" aria-expanded="true">${thumbnails}</button>
@@ -92,11 +125,17 @@ const pdfPreview = (() => {
           <button id="pdf-next" class="_pdf-btn" type="button" title="Trang sau" aria-label="Trang sau">${chevronRight}</button>
         </div>
 
-        <div class="pdf-toolbar-group">
+        <div id="pdf-zoom-controls" class="pdf-toolbar-group">
           <button id="pdf-zoom-out" class="_pdf-btn" type="button" title="Thu nhỏ" aria-label="Thu nhỏ">${minus}</button>
           <span id="pdf-zoom-info" class="pdf-zoom-info" style="font-size:13px;">120%</span>
           <button id="pdf-zoom-in" class="_pdf-btn" type="button" title="Phóng to" aria-label="Phóng to">${plus}</button>
           <button id="pdf-fit" class="_pdf-btn _pdf-btn-wide" type="button" title="Vừa trang" style="font-size:11px;">Vừa khung</button>
+        </div>
+
+        <div id="excel-controls" class="pdf-toolbar-group" hidden>
+          <label for="excel-sheet-select">Trang tính</label>
+          <select id="excel-sheet-select" class="form-control"></select>
+          <span id="excel-sheet-info" class="pdf-page-info"></span>
         </div>
 
         <div class="pdf-toolbar-group pdf-toolbar-actions">
@@ -114,12 +153,25 @@ const pdfPreview = (() => {
         <div id="pdf-scroll" class="pdf-viewer-scroll">
           <div id="pdf-loading" class="pdf-loading">
             <div class="spinner"></div>
-            <span>Đang tải PDF…</span>
+            <span id="preview-loading-text">Đang tải tài liệu…</span>
           </div>
           <canvas id="pdf-canvas" class="pdf-canvas"></canvas>
+          <div id="excel-sheet-scroll" class="excel-sheet-scroll" hidden>
+            <div id="excel-sheet" class="excel-sheet"></div>
+          </div>
         </div>
       </div>
     `;
+    overlay.querySelector('#preview-file-name').textContent = title || fileName || 'Xem tài liệu';
+    overlay.querySelector('#preview-file-subtitle').textContent = subtitle || fileName || '';
+    overlay.querySelector('#preview-loading-text').textContent = isPdf ? 'Đang tải PDF…' : 'Đang tải bảng tính…';
+    overlay.querySelector('#pdf-controls').hidden = !isPdf;
+    overlay.querySelector('#pdf-zoom-controls').hidden = !isPdf;
+    overlay.querySelector('#excel-controls').hidden = !isExcel;
+    overlay.querySelector('#pdf-thumbnail-panel').hidden = !isPdf;
+    overlay.querySelector('#pdf-download').setAttribute('aria-label', `Tải xuống ${fileName || 'tài liệu'}`);
+    overlay.querySelector('#pdf-scroll').classList.toggle('is-excel', isExcel);
+    if (isExcel) overlay.querySelector('#pdf-thumbnail-panel').classList.remove('is-open');
 
     document.body.appendChild(overlay);
     document.body.classList.add('pdf-preview-open');
@@ -225,6 +277,68 @@ const pdfPreview = (() => {
       await renderPage(curPage);
     }
 
+    function renderSheet(sheetName) {
+      const worksheet = workbook.Sheets[sheetName];
+      const range = window.XLSX.utils.decode_range(worksheet['!fullref'] || worksheet['!ref'] || 'A1');
+      const rowCount = range.e.r - range.s.r + 1;
+      const columnCount = range.e.c - range.s.c + 1;
+      const visibleRowCount = Math.min(rowCount, 1000);
+      const visibleColumnCount = Math.min(columnCount, 50);
+      const visibleRange = {
+        s: range.s,
+        e: {
+          r: Math.min(range.e.r, range.s.r + visibleRowCount - 1),
+          c: Math.min(range.e.c, range.s.c + visibleColumnCount - 1),
+        },
+      };
+      const rows = window.XLSX.utils.sheet_to_json(worksheet, {
+        header: 1,
+        raw: false,
+        defval: '',
+        range: visibleRange,
+      });
+      const table = document.createElement('table');
+      table.className = 'excel-sheet-table';
+      const header = document.createElement('thead');
+      const headerRow = document.createElement('tr');
+      const corner = document.createElement('th');
+      corner.setAttribute('aria-hidden', 'true');
+      headerRow.appendChild(corner);
+
+      for (let column = 0; column < visibleColumnCount; column++) {
+        const cell = document.createElement('th');
+        cell.scope = 'col';
+        cell.textContent = window.XLSX.utils.encode_col(range.s.c + column);
+        headerRow.appendChild(cell);
+      }
+      header.appendChild(headerRow);
+      table.appendChild(header);
+
+      const body = document.createElement('tbody');
+      rows.forEach((row, rowIndex) => {
+        const tableRow = document.createElement('tr');
+        const rowHeader = document.createElement('th');
+        rowHeader.scope = 'row';
+        rowHeader.textContent = String(range.s.r + rowIndex + 1);
+        tableRow.appendChild(rowHeader);
+
+        for (let column = 0; column < visibleColumnCount; column++) {
+          const cell = document.createElement('td');
+          const value = row[column];
+          cell.textContent = value === undefined || value === null ? '' : String(value);
+          tableRow.appendChild(cell);
+        }
+        body.appendChild(tableRow);
+      });
+      table.appendChild(body);
+      overlay.querySelector('#excel-sheet').replaceChildren(table);
+
+      const truncated = rowCount > visibleRowCount || columnCount > visibleColumnCount;
+      overlay.querySelector('#excel-sheet-info').textContent = truncated
+        ? `Hiển thị ${visibleRowCount}/${rowCount} dòng, ${visibleColumnCount}/${columnCount} cột`
+        : `${rowCount} dòng × ${columnCount} cột`;
+    }
+
     /* ── Controls ── */
     overlay.querySelector('#pdf-toggle-thumbnails').addEventListener('click', () => {
       const panel = overlay.querySelector('#pdf-thumbnail-panel');
@@ -246,11 +360,17 @@ const pdfPreview = (() => {
     overlay.querySelector('#pdf-fit').addEventListener('click', _fitScale);
     overlay.querySelector('#pdf-close').addEventListener('click', close);
     overlay.querySelector('#pdf-download').addEventListener('click', () => {
-      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const mimeType = isPdf ? 'application/pdf'
+        : extension === 'xls' ? 'application/vnd.ms-excel'
+          : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      const blob = new Blob([bytes], { type: mimeType });
       const url  = URL.createObjectURL(blob);
       const a    = document.createElement('a');
       a.href = url; a.download = fileName; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+    overlay.querySelector('#excel-sheet-select').addEventListener('change', (event) => {
+      if (workbook) renderSheet(event.target.value);
     });
     const deleteButton = overlay.querySelector('#pdf-delete');
     deleteButton?.addEventListener('click', async () => {
@@ -279,18 +399,42 @@ const pdfPreview = (() => {
       }
     });
 
-    /* ── Load PDF ── */
+    /* ── Load document ── */
     try {
-      pdfDoc = await window.pdfjsLib.getDocument({ data: bytes }).promise;
-      await _fitScale();
-      renderThumbnails();
+      if (isPdf) {
+        pdfDoc = await window.pdfjsLib.getDocument({ data: bytes }).promise;
+        await _fitScale();
+        renderThumbnails();
+      } else {
+        workbook = window.XLSX.read(bytes, {
+          type: 'array',
+          cellDates: true,
+          sheetRows: 1000,
+        });
+        if (!workbook.SheetNames.length) throw new Error('Workbook không có trang tính');
+
+        const select = overlay.querySelector('#excel-sheet-select');
+        workbook.SheetNames.forEach((sheetName) => {
+          const option = document.createElement('option');
+          option.value = sheetName;
+          option.textContent = sheetName;
+          select.appendChild(option);
+        });
+        overlay.querySelector('#pdf-canvas').hidden = true;
+        overlay.querySelector('#excel-sheet-scroll').hidden = false;
+        overlay.querySelector('#pdf-loading').classList.add('is-hidden');
+        renderSheet(workbook.SheetNames[0]);
+      }
     } catch (err) {
-      overlay.querySelector('#pdf-loading').innerHTML =
-        `<span class="pdf-loading-error">Lỗi mở PDF: ${err.message}</span>`;
+      const loading = overlay.querySelector('#pdf-loading');
+      loading.classList.remove('is-hidden');
+      loading.textContent = `Lỗi mở tài liệu: ${err.message}`;
+      loading.classList.add('pdf-loading-error');
     }
   }
 
   return { open };
 })();
 
+window.documentPreview = pdfPreview;
 window.pdfPreview = pdfPreview;

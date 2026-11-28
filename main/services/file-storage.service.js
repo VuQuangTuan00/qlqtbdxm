@@ -5,7 +5,12 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { randomUUID } = require('crypto');
 
-const ALLOWED_FOLDERS = Object.freeze(['vehicle-images', 'maintenance-files']);
+const ALLOWED_FOLDERS = Object.freeze([
+  'vehicle-images',
+  'maintenance-files',
+  'maintenance-files/pdf',
+  'maintenance-files/excel',
+]);
 
 function validateFileStorageRoot(value) {
   if (typeof value !== 'string' || !value.trim()) {
@@ -125,8 +130,15 @@ function createFileStorageService({
 
     const normalized = storedPath.trim().replace(/\\/g, '/');
     const segments = normalized.split('/');
-    if (segments.length < 2 || segments[0] !== expectedFolder ||
-        segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+    const expectedSegments = expectedFolder.split('/');
+    if (segments.length <= expectedSegments.length
+        || expectedSegments.some((segment, index) => segments[index] !== segment)
+        || segments.some((segment) => !segment || segment === '.' || segment === '..')) {
+      throw new Error(`Đường dẫn file không hợp lệ cho thư mục ${expectedFolder}`);
+    }
+    if (expectedFolder === 'maintenance-files'
+        && segments.length > 2
+        && !['pdf', 'excel'].includes(segments[1])) {
       throw new Error(`Đường dẫn file không hợp lệ cho thư mục ${expectedFolder}`);
     }
 

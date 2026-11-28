@@ -28,8 +28,9 @@
    ```
 
    Hai bảng mới phải có cùng số dòng với `legacy_count` đã ghi lại; bảng `engine_maintenance` không còn tồn tại.
-5. Kiểm tra trên màn hình chi tiết một xe: thêm và sắp xếp hạng mục ở từng tab, upload/mở/xóa PDF, rồi xác nhận thao tác ở tab này không làm thay đổi tab kia.
-6. Mở lại quyền truy cập cho người dùng sau khi các máy khách đã được nâng cấp đồng bộ.
+5. Kiểm tra trên màn hình chi tiết một xe: thêm và sắp xếp hạng mục ở từng tab; upload, xem trước và xóa PDF, XLS, XLSX. File mới phải nằm trong `maintenance-files/pdf` hoặc `maintenance-files/excel`; file cũ ở gốc `maintenance-files` vẫn xem và xóa được.
+6. Tạo và khôi phục ZIP Backup để xác nhận các thư mục con được giữ nguyên và file cũ ở gốc vẫn tương thích.
+7. Mở lại quyền truy cập cho người dùng sau khi các máy khách đã được nâng cấp đồng bộ.
 
 Không khởi chạy ứng dụng cũ trên database sau khi migration thành công. Database schema mới không tương thích ngược.
 

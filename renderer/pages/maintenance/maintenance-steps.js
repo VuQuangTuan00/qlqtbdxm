@@ -611,11 +611,12 @@ async function _handleBarClick(item, activeTab, vehicleId, onRefresh) {
   const tabLabel = activeTab === 'tech_process' ? 'Quy trình công nghệ' : 'Định mức kinh tế Kỹ thuật';
 
   if (hasFile) {
+    const extension = fileName?.split('.').pop()?.toLowerCase();
     const openExternal = () => window.electronAPI.invoke('engineMaintenance:openFile', {
       id: _maintenanceId(item, activeTab), tab: activeTab,
     });
 
-    if (/\.(docx?|doc)$/i.test(fileName || '')) {
+    if (!['pdf', 'xls', 'xlsx'].includes(extension)) {
       const openRes = await openExternal();
       if (!openRes.success) toast.error('Lỗi mở file', openRes.error);
       return;
@@ -628,7 +629,7 @@ async function _handleBarClick(item, activeTab, vehicleId, onRefresh) {
 
     const onDelete = _isAdmin() ? async () => {
       const confirmed = await modal.confirm({
-        title: 'Xóa file PDF', type: 'danger', confirmText: 'Xóa',
+        title: 'Xóa tài liệu', type: 'danger', confirmText: 'Xóa',
         message: `Xóa file "${fileName}" khỏi hạng mục này?`,
       });
       if (!confirmed) return false;
@@ -650,11 +651,12 @@ async function _handleBarClick(item, activeTab, vehicleId, onRefresh) {
       }
     } : null;
 
-    window.pdfPreview.open({
+    window.documentPreview.open({
       title:    _maintenanceName(item, activeTab),
       subtitle: tabLabel,
       base64:   res.data.base64,
       fileName: res.data.file_name,
+      type: extension,
       onDelete,
       onOpenExternal: openExternal,
     });
@@ -668,7 +670,7 @@ async function _handleBarClick(item, activeTab, vehicleId, onRefresh) {
 }
 
 /* ════════════════════════════════════════════════════════════
-   FORM: Upload PDF
+   FORM: Upload maintenance document
    ════════════════════════════════════════════════════════════ */
 function openUploadForm(item, activeTab, onRefresh) {
   const tabLabel = activeTab === 'tech_process' ? 'Quy trình công nghệ' : 'Kinh tế kỹ thuật';
@@ -686,9 +688,11 @@ function openUploadForm(item, activeTab, onRefresh) {
       padding:var(--space-8);text-align:center;cursor:pointer;
       transition:all var(--transition-base);background:var(--bg-table-header);">
       <div class="upload-file-icon"><i class="fa-solid fa-folder-open" aria-hidden="true"></i></div>
-      <div class="text-sm fw-medium" style="color:var(--text-secondary);">Kéo-thả file PDF vào đây</div>
-      <div class="text-xs text-muted" style="margin-top:var(--space-1);">hoặc nhấn để chọn file (tối đa 25MB)</div>
-      <input type="file" id="pdf-file-input" accept="application/pdf" style="display:none;" />
+      <div class="text-sm fw-medium" style="color:var(--text-secondary);">Kéo-thả file PDF hoặc Excel vào đây</div>
+      <div class="text-xs text-muted" style="margin-top:var(--space-1);">Chấp nhận PDF, XLS, XLSX (tối đa 25MB)</div>
+      <input type="file" id="maintenance-file-input"
+        accept=".pdf,.xls,.xlsx,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        style="display:none;" />
     </div>
     <div id="file-info" style="display:none;margin-top:var(--space-3);padding:var(--space-3);
       background:var(--color-success-bg);border:1px solid rgba(60,184,106,0.3);
@@ -702,18 +706,23 @@ function openUploadForm(item, activeTab, onRefresh) {
   let selectedFile = null;
 
   const dropZone  = content.querySelector('#drop-zone');
-  const fileInput = content.querySelector('#pdf-file-input');
+  const fileInput = content.querySelector('#maintenance-file-input');
   const fileInfo  = content.querySelector('#file-info');
   const errEl     = content.querySelector('#upload-error');
 
   function _setFile(file) {
     if (!file) return;
-    if (file.type !== 'application/pdf') {
-      errEl.textContent = 'Chỉ chấp nhận file PDF';
+    const extension = file.name.split('.').pop().toLowerCase();
+    if (!['pdf', 'xls', 'xlsx'].includes(extension)) {
+      selectedFile = null;
+      fileInfo.style.display = 'none';
+      errEl.textContent = 'Chỉ chấp nhận file PDF, XLS hoặc XLSX';
       errEl.style.display = '';
       return;
     }
     if (file.size > 25 * 1024 * 1024) {
+      selectedFile = null;
+      fileInfo.style.display = 'none';
       errEl.textContent = 'File vượt quá 25MB';
       errEl.style.display = '';
       return;
@@ -734,7 +743,7 @@ function openUploadForm(item, activeTab, onRefresh) {
   dropZone.addEventListener('drop', (e) => { e.preventDefault(); _setFile(e.dataTransfer.files[0]); });
 
   modal.open({
-    title:   `Upload PDF — ${itemName}`,
+    title:   `Upload tài liệu — ${itemName}`,
     content,
     size:    'lg',
     buttons: [
@@ -744,7 +753,7 @@ function openUploadForm(item, activeTab, onRefresh) {
         loadingText: 'Đang tải lên…',
         action: async (close) => {
           if (!selectedFile) {
-            errEl.textContent = 'Vui lòng chọn file PDF';
+            errEl.textContent = 'Vui lòng chọn file PDF, XLS hoặc XLSX';
             errEl.style.display = '';
             return;
           }
