@@ -173,7 +173,7 @@
   flex-wrap: wrap; margin-bottom: var(--space-4);
   padding-top: 10px;
 }
-.filter-bar .form-control { max-width: 220px; }
+.filter-bar .form-control { max-width: 230px; }
 .search-input { min-width: 260px; }
 /* ===== BODY ===== */
 body {

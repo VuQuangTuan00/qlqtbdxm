@@ -291,7 +291,7 @@ function _renderAboutTab() {
         <div class="card-body" style="text-align:center;padding:var(--space-8);">
           <img class="about-app-logo" src="assets/images/logo_app.png" alt="Logo Quy trình Công nghệ" />
           <h3 style="margin-bottom:var(--space-2);">Quy trình công nghệ</h3>
-          <p class="text-muted">Hệ Thống Quản Lý Bảo Dưỡng Xe Máy Công Binh</p>
+          <p class="text-muted">Hệ Thống Quản Lý Quy Trình Công Nghệ Và Định Mức Kinh Tế - Kỹ Thuật.</p>
           <div class="divider"></div>
           <div class="detail-grid">
             <div class="detail-item">

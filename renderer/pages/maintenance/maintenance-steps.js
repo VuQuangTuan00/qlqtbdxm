@@ -26,6 +26,7 @@ function _wireImgFallbacks(container) {
    ROUTE: maintenance-steps — Grid danh sách xe
    ════════════════════════════════════════════════════════════ */
 async function renderMaintenanceSteps(container) {
+  const savedFilters = store.get('vehicleListFilters') || {};
   const resTypes = await window.electronAPI.invoke('vehicleType:list');
   const typeList = (resTypes.success ? resTypes.data : []);
 
@@ -44,7 +45,7 @@ async function renderMaintenanceSteps(container) {
       <div class="search-control">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
         <input type="text" class="form-control search-input" id="v-search"
-          placeholder="Tìm theo tên xe..." />
+          placeholder="Tìm theo tên trang bị" />
       </div>
 
       <select class="form-control vehicle-filter-select" id="v-type">
@@ -66,7 +67,7 @@ async function renderMaintenanceSteps(container) {
         </button>
         <button class="btn btn-primary" id="btn-add-vehicle">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-          Thêm xe
+          Thêm trang bị
         </button>
       ` : ''}
     </div>
@@ -78,6 +79,18 @@ async function renderMaintenanceSteps(container) {
     </div>
   `;
 
+  const typeSelect = document.getElementById('v-type');
+  typeSelect.value = savedFilters.typeId || '';
+
+  const sortSelect = document.getElementById('v-sort');
+  sortSelect.value = savedFilters.sort || 'newest';
+  if (!sortSelect.value) sortSelect.value = 'newest';
+
+  store.set('vehicleListFilters', {
+    typeId: typeSelect.value,
+    sort: sortSelect.value,
+  });
+
   await _loadVehicleGrid();
 
   let timer;
@@ -86,8 +99,15 @@ async function renderMaintenanceSteps(container) {
     timer = setTimeout(_loadVehicleGrid, 400);
   });
 
-  document.getElementById('v-type').addEventListener('change', _loadVehicleGrid);
-  document.getElementById('v-sort').addEventListener('change', _loadVehicleGrid);
+  const saveFiltersAndReload = () => {
+    store.set('vehicleListFilters', {
+      typeId: typeSelect.value,
+      sort: sortSelect.value,
+    });
+    _loadVehicleGrid();
+  };
+  typeSelect.addEventListener('change', saveFiltersAndReload);
+  sortSelect.addEventListener('change', saveFiltersAndReload);
 
   if (_isAdmin()) {
     document.getElementById('btn-manage-types').addEventListener('click', () => openVehicleTypeManager());
@@ -120,7 +140,7 @@ async function _loadVehicleGrid() {
     grid.innerHTML = `
       <div class="vehicle-grid-state table-empty">
         <div class="table-empty-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 15h16l-1.4-5.1A2 2 0 0 0 16.7 8H7.3a2 2 0 0 0-1.9 1.4L4 15Z"/><path d="M3 15v3h2m14 0h2v-3"/><circle cx="7" cy="18" r="1.5"/><circle cx="17" cy="18" r="1.5"/></svg></div>
-        <div class="table-empty-text">Chưa có xe nào</div>
+        <div class="table-empty-text">Chưa có trang bị</div>
       </div>`;
     return;
   }
@@ -155,9 +175,9 @@ async function _loadVehicleGrid() {
       btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const confirmed = await modal.confirm({
-          title: 'Xóa loại xe', type: 'danger', confirmText: 'Xóa',
-          message: `Xóa loại xe "${btn.dataset.name}"?`,
-          sub: 'Toàn bộ hạng mục bảo dưỡng và file PDF của loại xe này sẽ bị xóa.',
+          title: 'Xóa trang bị', type: 'danger', confirmText: 'Xóa',
+          message: `Xóa trang bị "${btn.dataset.name}"?`,
+          sub: 'Toàn bộ hạng mục và file PDF của trang bị này sẽ bị xóa.',
         });
         if (!confirmed) return;
         const res = await window.electronAPI.invoke('vehicle:delete', { id: parseInt(btn.dataset.id) });
@@ -295,7 +315,7 @@ function _renderDetailPage(container, v, techItems, normItems, typeItems, active
       </div>
       <div class="page-header-actions" style="margin:var(--space-2) 0;">
         ${_isAdmin() ? `
-          <button class="btn btn-secondary btn-sm" id="btn-edit-vehicle"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 20 4.2-1 10.6-10.6a2 2 0 0 0-2.8-2.8L5.4 16.2 4 20Z"/><path d="m14.5 7.1 2.8 2.8"/></svg>Sửa thông tin xe</button>
+          <button class="btn btn-secondary btn-sm" id="btn-edit-vehicle"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 20 4.2-1 10.6-10.6a2 2 0 0 0-2.8-2.8L5.4 16.2 4 20Z"/><path d="m14.5 7.1 2.8 2.8"/></svg>Sửa thông tin</button>
           <button class="btn btn-sm ${editMode ? 'btn-warning' : 'btn-outline'}" id="btn-toggle-edit">
             ${editMode
               ? '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg>Xong chỉnh sửa'
@@ -424,7 +444,7 @@ function _renderDetailPage(container, v, techItems, normItems, typeItems, active
       const res = await window.electronAPI.invoke('vehicle:update', {
         id: v.vehicle_id, data: { vehicle_type_id },
       });
-      if (res.success) { toast.success('Đã cập nhật phân loại'); onRefresh(); }
+      if (res.success) { toast.success('Đã cập nhật'); onRefresh(); }
       else toast.error('Lỗi', res.error);
     });
   }
@@ -767,9 +787,9 @@ function openVehicleForm(v, onSave) {
   content.innerHTML = `
     <div class="form-row">
       <div class="form-group">
-        <label class="form-label required">Tên loại xe</label>
+        <label class="form-label required">Tên trang bị</label>
         <input type="text" class="form-control" id="vf-name"
-          value="${v?.vehicle_name || ''}" placeholder="VD: Xe ô tô ZIL-131" />
+          value="${v?.vehicle_name || ''}" placeholder="VD: Xe xúc lật Komatsu WL100" />
       </div>
       ${isEdit ? `
       <div class="form-group">
@@ -781,7 +801,7 @@ function openVehicleForm(v, onSave) {
       </div>` : '<div></div>'}
     </div>
     <div class="form-group">
-      <label class="form-label">Hình ảnh xe</label>
+      <label class="form-label">Hình ảnh trang bị</label>
       <div style="display:flex;gap:var(--space-3);align-items:flex-start;">
         <div id="img-preview" style="
           width:140px;height:100px;flex-shrink:0;
@@ -835,7 +855,7 @@ function openVehicleForm(v, onSave) {
   });
 
   modal.open({
-    title: isEdit ? `Sửa: ${v.vehicle_name}` : 'Thêm xe mới',
+    title: isEdit ? `Sửa: ${v.vehicle_name}` : 'Thêm trang bị mới',
     content,
     size: 'lg',
     buttons: [
@@ -847,7 +867,7 @@ function openVehicleForm(v, onSave) {
           const data = {
             vehicle_name: content.querySelector('#vf-name').value.trim(),
           };
-          if (!data.vehicle_name) { toast.warning('Thiếu thông tin', 'Vui lòng nhập tên xe'); return; }
+          if (!data.vehicle_name) { toast.warning('Thiếu thông tin', 'Vui lòng nhập tên trang bị'); return; }
           if (isEdit) data.is_active = content.querySelector('#vf-active').value === 'true';
           if (removeImg) data.remove_img = true;
           if (selectedImgFile) {
@@ -971,7 +991,7 @@ async function openVehicleTypeManager() {
         <div class="text-xs text-muted" style="margin-bottom:var(--space-2);">Thêm phân loại mới:</div>
         <div style="display:flex;gap:var(--space-2);">
           <input type="text" class="form-control" id="tm-new-name"
-            placeholder="VD: Xe tải hạng nặng" style="flex:1;" />
+            placeholder="VD: NGÀNH XE MÁY CÔNG BINH" style="flex:1;" />
           <button class="btn btn-primary btn-sm" id="tm-btn-add" style="white-space:nowrap;">+ Thêm</button>
         </div>
       </div>
@@ -1014,7 +1034,7 @@ async function openVehicleTypeManager() {
   await _refresh();
 
   modal.open({
-    title: 'Quản lý phân loại trang bị',
+    title: 'Quản lý phân loại ngành',
     content: wrap,
     size: 'md',
     buttons: [{ label: 'Đóng', class: 'btn-secondary', action: (c) => c() }],
@@ -1030,7 +1050,7 @@ function openVehicleTypeForm(item, onSave) {
     <div class="form-group">
       <label class="form-label required">Ngành</label>
       <input type="text" class="form-control" id="vtf-name"
-        value="${item?.vehicle_type_name || ''}" placeholder="VD: Xe tải hạng nặng" />
+        value="${item?.vehicle_type_name || ''}" placeholder="VD: NGÀNH XE MÁY CÔNG BINH" />
     </div>
   `;
 
@@ -1069,6 +1089,6 @@ router.register('maintenance-steps', {
 });
 
 router.register('vehicle-detail', {
-  title:  'Chi Tiết Loại Xe',
+  title:  'Chi Tiết Trang Bị',
   render: (container, params) => renderVehicleDetail(container, params),
 });

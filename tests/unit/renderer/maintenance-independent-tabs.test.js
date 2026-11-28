@@ -42,3 +42,12 @@ test('renderer computes each file count against its own maintenance list', () =>
   assert.match(source, /techItems\.filter\(\(i\) => i\.file_path\)/);
   assert.match(source, /normItems\.filter\(\(i\) => i\.file_path\)/);
 });
+
+test('vehicle list restores and saves type and sort filters across route renders', () => {
+  assert.match(source, /const savedFilters = store\.get\('vehicleListFilters'\)/);
+  assert.match(source, /typeSelect\.value = savedFilters\.typeId \|\| ''/);
+  assert.match(source, /sortSelect\.value = savedFilters\.sort \|\| 'newest'/);
+  assert.match(source, /store\.set\('vehicleListFilters', \{\s*typeId:\s*typeSelect\.value,\s*sort:\s*sortSelect\.value/s);
+  assert.match(source, /typeSelect\.addEventListener\('change', saveFiltersAndReload\)/);
+  assert.match(source, /sortSelect\.addEventListener\('change', saveFiltersAndReload\)/);
+});
