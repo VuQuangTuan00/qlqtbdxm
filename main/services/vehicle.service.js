@@ -166,6 +166,9 @@ async function createVehicle(data, userId) {
   const { vehicle_name, img_name, img_buffer } = data;
   if (!vehicle_name?.trim()) return fail('Thiếu tên xe');
 
+  const normalizedName = vehicle_name.trim();
+  if (await vehicleRepo.findByName(normalizedName)) return fail('Trang bị đã tồn tại');
+
   let savedImgName = null;
   let savedImgPath = null;
   if (img_name && img_buffer) {
@@ -180,7 +183,7 @@ async function createVehicle(data, userId) {
   let v;
   try {
     v = await vehicleRepo.create({
-      vehicle_name: vehicle_name.trim(),
+      vehicle_name: normalizedName,
       img_name:     savedImgName,
       img_path:     savedImgPath,
       is_active:    true,

@@ -41,6 +41,15 @@ class VehicleRepository extends BaseRepository {
     return !!(await this.findById(id));
   }
 
+  async findByName(name) {
+    const { rows } = await this.db.query(`
+      SELECT * FROM vehicle
+      WHERE LOWER(LTRIM(RTRIM(vehicle_name))) = LOWER(LTRIM(RTRIM($1)))
+      LIMIT 1
+    `, [name]);
+    return rows[0] || null;
+  }
+
   async listWithStats({ search = '', isActive = null, typeId = null, sort = 'updated' } = {}) {
     const conditions = ['1=1'];
     const params = [];

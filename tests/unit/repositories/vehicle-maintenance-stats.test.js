@@ -46,3 +46,21 @@ test('vehicle file sorting and maintenance totals aggregate both independent tab
   assert.match(capturedSql, /ISNULL\(ts\.tech_file_count, 0\) \+ ISNULL\(ns\.norm_file_count, 0\)/);
   assert.doesNotMatch(capturedSql, /engine_maintenance/);
 });
+
+test('vehicle name lookup ignores case and surrounding spaces', async () => {
+  let capturedSql = '';
+  let capturedParams;
+  const expected = { vehicle_id: 1, vehicle_name: 'Máy dò bom f3' };
+  const repository = loadVehicleRepository(async (sql, params) => {
+    capturedSql = sql;
+    capturedParams = params;
+    return { rows: [expected] };
+  });
+
+  const result = await repository.findByName('MÁY DÒ BOM F3');
+
+  assert.equal(result, expected);
+  assert.match(capturedSql, /LOWER\(LTRIM\(RTRIM\(vehicle_name\)\)\)/);
+  assert.match(capturedSql, /LOWER\(LTRIM\(RTRIM\(\$1\)\)\)/);
+  assert.deepEqual(capturedParams, ['MÁY DÒ BOM F3']);
+});

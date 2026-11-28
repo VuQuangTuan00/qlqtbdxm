@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-function loadVehicleService({ techRepo, normRepo, vehicleTypeRepo, fileStorageCalls }) {
+function loadVehicleService({ techRepo, normRepo, vehicleTypeRepo, vehicleRepo, fileStorageCalls }) {
   const servicePath = require.resolve('../../../main/services/vehicle.service');
   const paths = [
     servicePath,
@@ -24,7 +24,7 @@ function loadVehicleService({ techRepo, normRepo, vehicleTypeRepo, fileStorageCa
       app: { getPath() { return 'C:\\maintenance-test'; } },
       shell: { async openPath() { return ''; } },
     }],
-    [paths[2], emptyRepository],
+    [paths[2], vehicleRepo || emptyRepository],
     [paths[3], techRepo],
     [paths[4], normRepo],
     [paths[5], vehicleTypeRepo || emptyRepository],
@@ -60,6 +60,31 @@ function loadVehicleService({ techRepo, normRepo, vehicleTypeRepo, fileStorageCa
   }
   return service;
 }
+
+test('create vehicle rejects a name that already exists with different casing', async () => {
+  const repositoryCalls = [];
+  const service = loadVehicleService({
+    techRepo: {},
+    normRepo: {},
+    vehicleRepo: {
+      async findByName(name) {
+        repositoryCalls.push(['findByName', name]);
+        return name.toLocaleLowerCase('vi') === 'máy dò bom f3'
+          ? { vehicle_id: 1, vehicle_name: 'Máy dò bom f3' }
+          : null;
+      },
+      async create(data) {
+        repositoryCalls.push(['create', data]);
+      },
+    },
+    fileStorageCalls: [],
+  });
+
+  const result = await service.createVehicle({ vehicle_name: ' MÁY DÒ BOM F3 ' }, 7);
+
+  assert.deepEqual(result, { success: false, error: 'Trang bị đã tồn tại' });
+  assert.deepEqual(repositoryCalls, [['findByName', 'MÁY DÒ BOM F3']]);
+});
 
 test('vehicle type delete returns a user-friendly error for SQL Server foreign key conflicts', async () => {
   const service = loadVehicleService({
