@@ -51,3 +51,13 @@ test('vehicle list restores and saves type and sort filters across route renders
   assert.match(source, /typeSelect\.addEventListener\('change', saveFiltersAndReload\)/);
   assert.match(source, /sortSelect\.addEventListener\('change', saveFiltersAndReload\)/);
 });
+
+test('vehicle cards show the uppercase vehicle name in the image fallback', () => {
+  assert.equal((source.match(/vehicle-card-fallback-name">\$\{v\.vehicle_name\}/g) || []).length, 2);
+
+  const styles = fs.readFileSync(
+    path.resolve(__dirname, '../../../renderer/assets/css/app-theme.css'),
+    'utf8',
+  );
+  assert.match(styles, /#app \.vehicle-card-fallback-name\s*\{[^}]*text-transform:\s*uppercase/s);
+});

@@ -194,10 +194,10 @@ function _renderVehicleCard(v) {
     ? `<img src="${src}" alt="${v.vehicle_name}" data-has-fallback
            class="vehicle-card-image" />
        <div class="vehicle-card-fallback">
-         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 15h18l-1.5-5.1A2 2 0 0 0 17.6 8H7a2 2 0 0 0-1.9 1.4L3 15Z"/><path d="M4 15v3h2m12 0h2v-3"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
+         <span class="vehicle-card-fallback-name">${v.vehicle_name}</span>
        </div>`
     : `<div class="vehicle-card-fallback is-visible">
-         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 15h18l-1.5-5.1A2 2 0 0 0 17.6 8H7a2 2 0 0 0-1.9 1.4L3 15Z"/><path d="M4 15v3h2m12 0h2v-3"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
+         <span class="vehicle-card-fallback-name">${v.vehicle_name}</span>
        </div>`;
 
   const adminBtns = _isAdmin() ? `

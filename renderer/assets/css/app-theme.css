@@ -638,10 +638,14 @@
   display: flex;
 }
 
-#app .vehicle-card-fallback svg {
-  width: 64px;
-  height: 64px;
-  stroke-width: 1.2;
+#app .vehicle-card-fallback-name {
+  padding: 16px;
+  color: #273a74;
+  font-size: clamp(16px, 2vw, 24px);
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 #app .vehicle-card-title-strip {
