@@ -47,9 +47,20 @@ test('vehicle list restores and saves type and sort filters across route renders
   assert.match(source, /const savedFilters = store\.get\('vehicleListFilters'\)/);
   assert.match(source, /typeSelect\.value = savedFilters\.typeId \|\| ''/);
   assert.match(source, /sortSelect\.value = savedFilters\.sort \|\| 'newest'/);
-  assert.match(source, /store\.set\('vehicleListFilters', \{\s*typeId:\s*typeSelect\.value,\s*sort:\s*sortSelect\.value/s);
+  assert.match(source, /store\.set\('vehicleListFilters', \{\s*\.\.\.savedFilters,\s*typeId:\s*typeSelect\.value,\s*sort:\s*sortSelect\.value/s);
   assert.match(source, /typeSelect\.addEventListener\('change', saveFiltersAndReload\)/);
   assert.match(source, /sortSelect\.addEventListener\('change', saveFiltersAndReload\)/);
+});
+
+test('vehicle list requests server pages and preserves search and page state across routes', () => {
+  assert.match(source, /const VEHICLE_PAGE_SIZE = 50/);
+  assert.match(source, /pageSize:\s*VEHICLE_PAGE_SIZE/);
+  assert.match(source, /items:\s*list,\s*total,\s*page:\s*currentPage/s);
+  assert.match(source, /store\.set\('vehicleListFilters', \{\s*\.\.\.savedFilters[\s\S]*search:\s*searchInput\.value,\s*page:\s*savedFilters\.page \|\| 1/s);
+  assert.match(source, /searchInput\.addEventListener\('input', \(\) => \{[\s\S]*search:\s*searchInput\.value,\s*page:\s*1/s);
+  assert.match(source, /typeId:\s*typeSelect\.value,\s*sort:\s*sortSelect\.value,\s*search:\s*searchInput\.value,\s*page:\s*1/s);
+  assert.match(source, /_renderVehiclePagination\(\{ total, page: currentPage, pageSize, totalPages \}\)/);
+  assert.match(source, /button\.addEventListener\('click', \(\) => \{[\s\S]*page:\s*targetPage/s);
 });
 
 test('vehicle cards show the uppercase vehicle name in the image fallback', () => {

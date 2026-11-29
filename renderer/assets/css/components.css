@@ -85,6 +85,7 @@ td .cell-sub { font-size: var(--font-size-xs); color: var(--text-secondary); mar
   gap: var(--space-4); flex-wrap: wrap;
   background: var(--bg-table-header);
 }
+.table-footer[hidden] { display: none; }
 .table-info { font-size: var(--font-size-xs); color: var(--text-secondary); }
 
 .pagination { display: flex; align-items: center; gap: var(--space-1); }

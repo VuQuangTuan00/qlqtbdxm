@@ -10,7 +10,7 @@ const techProcessRepo = require('../repositories/tech-process-maintenance.reposi
 const normKtktRepo    = require('../repositories/norm-ktkt-maintenance.repository');
 const vehicleTypeRepo  = require('../repositories/vehicle-type.repository');
 const { getDb } = require('../database/index');
-const { ok, fail }      = require('../utils/response');
+const { ok, fail, paginated } = require('../utils/response');
 const logger       = require('../utils/logger');
 const { deleteOrQueue } = require('./pending-file-cleanup.service');
 const fileStorage = require('./file-storage.service');
@@ -171,8 +171,13 @@ function _resolveVehicle(v) {
 // ── Vehicle CRUD ────────────────────────────────────────────────
 
 async function listVehicles(opts = {}) {
-  const rows = await vehicleRepo.listWithStats(opts);
-  return ok(rows.map(_resolveVehicle));
+  const result = await vehicleRepo.listWithStats(opts);
+  return paginated(
+    result.items.map(_resolveVehicle),
+    result.total,
+    result.page,
+    result.pageSize,
+  );
 }
 
 async function getVehicle(id) {

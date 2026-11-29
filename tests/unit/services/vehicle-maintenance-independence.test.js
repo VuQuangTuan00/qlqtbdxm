@@ -86,6 +86,36 @@ test('create vehicle rejects a name that already exists with different casing', 
   assert.deepEqual(repositoryCalls, [['findByName', 'MÁY DÒ BOM F3']]);
 });
 
+test('vehicle list returns paginated items with trusted image URLs', async () => {
+  const service = loadVehicleService({
+    techRepo: {},
+    normRepo: {},
+    vehicleRepo: {
+      async listWithStats() {
+        return {
+          items: [{ vehicle_id: 2, vehicle_name: 'Xe 2', img_path: null }],
+          total: 87,
+          page: 2,
+          pageSize: 50,
+          totalPages: 2,
+        };
+      },
+    },
+    fileStorageCalls: [],
+  });
+
+  assert.deepEqual(await service.listVehicles({ page: 2 }), {
+    success: true,
+    data: {
+      items: [{ vehicle_id: 2, vehicle_name: 'Xe 2', img_path: null, img_url: null }],
+      total: 87,
+      page: 2,
+      pageSize: 50,
+      totalPages: 2,
+    },
+  });
+});
+
 test('vehicle type delete returns a user-friendly error for SQL Server foreign key conflicts', async () => {
   const service = loadVehicleService({
     techRepo: {},

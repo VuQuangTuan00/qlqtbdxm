@@ -74,7 +74,9 @@ test('document viewer renders XLS and XLSX workbooks locally with bounded, text-
 
   assert.match(source, /const XLSX_JS_URL\s+= '\.\.\/node_modules\/@e965\/xlsx\/dist\/xlsx\.full\.min\.js'/);
   assert.match(source, /XLSX\.read\(bytes,[\s\S]*sheetRows:\s*1000/);
-  assert.match(source, /workbook\.SheetNames\.forEach/);
+  assert.match(source, /const visibleSheetNames = workbook\.SheetNames\.filter\([\s\S]*sheetName\.toLowerCase\(\) !== 'sheet5'/);
+  assert.match(source, /visibleSheetNames\.forEach/);
+  assert.match(source, /renderSheet\(visibleSheetNames\[0\]\)/);
   assert.match(source, /id="excel-sheet-select"/);
   assert.match(source, /function renderSheet\(sheetName\)/);
   assert.match(source, /cell\.textContent = value === undefined \|\| value === null \? '' : String\(value\)/);

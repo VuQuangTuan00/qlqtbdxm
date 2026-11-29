@@ -133,7 +133,7 @@ const pdfPreview = (() => {
         </div>
 
         <div id="excel-controls" class="pdf-toolbar-group" hidden>
-          <label for="excel-sheet-select">Trang tính</label>
+          <label for="excel-sheet-select">Sheet</label>
           <select id="excel-sheet-select" class="form-control"></select>
           <span id="excel-sheet-info" class="pdf-page-info"></span>
         </div>
@@ -411,10 +411,20 @@ const pdfPreview = (() => {
           cellDates: true,
           sheetRows: 1000,
         });
-        if (!workbook.SheetNames.length) throw new Error('Workbook không có trang tính');
+        const visibleSheetNames = workbook.SheetNames.filter(
+          (sheetName) => sheetName.toLowerCase() !== 'sheet5',
+        );
+        if (!visibleSheetNames.length) {
+          const loading = overlay.querySelector('#pdf-loading');
+          loading.querySelector('.spinner').remove();
+          loading.querySelector('span').textContent = 'Không có trang tính để hiển thị';
+          overlay.querySelector('#pdf-canvas').hidden = true;
+          overlay.querySelector('#excel-sheet-scroll').hidden = true;
+          return;
+        }
 
         const select = overlay.querySelector('#excel-sheet-select');
-        workbook.SheetNames.forEach((sheetName) => {
+        visibleSheetNames.forEach((sheetName) => {
           const option = document.createElement('option');
           option.value = sheetName;
           option.textContent = sheetName;
@@ -423,7 +433,7 @@ const pdfPreview = (() => {
         overlay.querySelector('#pdf-canvas').hidden = true;
         overlay.querySelector('#excel-sheet-scroll').hidden = false;
         overlay.querySelector('#pdf-loading').classList.add('is-hidden');
-        renderSheet(workbook.SheetNames[0]);
+        renderSheet(visibleSheetNames[0]);
       }
     } catch (err) {
       const loading = overlay.querySelector('#pdf-loading');

@@ -3,6 +3,9 @@
    ============================================================ */
 'use strict';
 
+const VEHICLE_PAGE_SIZE = 50;
+let _vehicleGridRequestId = 0;
+
 /* ── Helpers ── */
 function _isAdmin() { return store.hasRole('admin'); }
 
@@ -49,7 +52,7 @@ async function renderMaintenanceSteps(container) {
       </div>
 
       <select class="form-control vehicle-filter-select" id="v-type">
-        <option value="">Ngành Công Binh</option>
+        <option value="">Phân loại</option>
        
         ${typeOptions}
       </select>
@@ -63,7 +66,7 @@ async function renderMaintenanceSteps(container) {
       ${_isAdmin() ? `
         <button class="btn btn-outline btn-sm" id="btn-manage-types">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h7l9 9-6 6-9-9V5Z"/><circle cx="8.5" cy="8.5" r="1.2"/></svg>
-          Thêm Ngành
+          Thêm phân loại
         </button>
         <button class="btn btn-primary" id="btn-add-vehicle">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
@@ -77,7 +80,14 @@ async function renderMaintenanceSteps(container) {
         <div class="spinner"></div>
       </div>
     </div>
+    <div id="vehicle-pagination-footer" class="table-footer" hidden>
+      <div id="vehicle-page-info" class="table-info"></div>
+      <div id="vehicle-pagination" class="pagination" aria-label="Phân trang trang bị"></div>
+    </div>
   `;
+
+  const searchInput = document.getElementById('v-search');
+  searchInput.value = savedFilters.search || '';
 
   const typeSelect = document.getElementById('v-type');
   typeSelect.value = savedFilters.typeId || '';
@@ -87,22 +97,33 @@ async function renderMaintenanceSteps(container) {
   if (!sortSelect.value) sortSelect.value = 'newest';
 
   store.set('vehicleListFilters', {
+    ...savedFilters,
     typeId: typeSelect.value,
     sort: sortSelect.value,
+    search: searchInput.value,
+    page: savedFilters.page || 1,
   });
 
   await _loadVehicleGrid();
 
   let timer;
-  document.getElementById('v-search').addEventListener('input', () => {
+  searchInput.addEventListener('input', () => {
     clearTimeout(timer);
+    store.set('vehicleListFilters', {
+      ...(store.get('vehicleListFilters') || {}),
+      search: searchInput.value,
+      page: 1,
+    });
     timer = setTimeout(_loadVehicleGrid, 400);
   });
 
   const saveFiltersAndReload = () => {
     store.set('vehicleListFilters', {
+      ...(store.get('vehicleListFilters') || {}),
       typeId: typeSelect.value,
       sort: sortSelect.value,
+      search: searchInput.value,
+      page: 1,
     });
     _loadVehicleGrid();
   };
@@ -118,24 +139,40 @@ async function renderMaintenanceSteps(container) {
 async function _loadVehicleGrid() {
   const grid = document.getElementById('vehicle-grid');
   if (!grid) return;
+  const requestId = ++_vehicleGridRequestId;
 
   const search  = document.getElementById('v-search')?.value || '';
   const typeRaw = document.getElementById('v-type')?.value   || '';
   const sort    = document.getElementById('v-sort')?.value   || 'newest';
+  const savedFilters = store.get('vehicleListFilters') || {};
+  const page = Number.isSafeInteger(savedFilters.page) && savedFilters.page > 0
+    ? savedFilters.page
+    : 1;
 
   grid.innerHTML = `<div class="vehicle-grid-state"><div class="spinner"></div></div>`;
 
-  const opts = { search, isActive: true, sort };
+  const opts = { search, isActive: true, sort, page, pageSize: VEHICLE_PAGE_SIZE };
   if (typeRaw === 'none')  opts.typeId = 'none';
   else if (typeRaw)        opts.typeId = parseInt(typeRaw);
 
   const res = await window.electronAPI.invoke('vehicle:list', opts);
+  if (requestId !== _vehicleGridRequestId || !document.getElementById('vehicle-grid')) return;
   if (!res.success) {
     grid.innerHTML = `<div class="vehicle-grid-state alert alert-danger">${res.error}</div>`;
+    document.getElementById('vehicle-pagination-footer').hidden = true;
     return;
   }
 
-  const list = res.data;
+  const { items: list, total, page: currentPage, pageSize, totalPages } = res.data;
+  store.set('vehicleListFilters', {
+    ...(store.get('vehicleListFilters') || {}),
+    typeId: typeRaw,
+    sort,
+    search,
+    page: currentPage,
+  });
+  _renderVehiclePagination({ total, page: currentPage, pageSize, totalPages });
+
   if (!list.length) {
     grid.innerHTML = `
       <div class="vehicle-grid-state table-empty">
@@ -186,6 +223,56 @@ async function _loadVehicleGrid() {
       });
     });
   }
+}
+
+function _renderVehiclePagination({ total, page, pageSize, totalPages }) {
+  const footer = document.getElementById('vehicle-pagination-footer');
+  const info = document.getElementById('vehicle-page-info');
+  const pagination = document.getElementById('vehicle-pagination');
+  if (!footer || !info || !pagination) return;
+
+  footer.hidden = total === 0;
+  pagination.replaceChildren();
+  if (!total) {
+    info.textContent = 'Không có dữ liệu';
+    return;
+  }
+
+  const firstItem = (page - 1) * pageSize + 1;
+  const lastItem = Math.min(page * pageSize, total);
+  info.textContent = `Hiển thị ${firstItem}–${lastItem} / ${total} trang bị`;
+  if (totalPages <= 1) return;
+
+  const createButton = (label, targetPage, disabled = false, active = false) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `page-btn${active ? ' active' : ''}`;
+    button.textContent = String(label);
+    button.disabled = disabled;
+    button.setAttribute('aria-label', typeof label === 'number' ? `Trang ${label}` : label);
+    if (active) button.setAttribute('aria-current', 'page');
+    button.addEventListener('click', () => {
+      if (disabled) return;
+      store.set('vehicleListFilters', {
+        ...(store.get('vehicleListFilters') || {}),
+        page: targetPage,
+      });
+      _loadVehicleGrid();
+    });
+    pagination.appendChild(button);
+  };
+
+  createButton('«', 1, page === 1);
+  createButton('‹', page - 1, page === 1);
+
+  const startPage = Math.max(1, Math.min(page - 2, totalPages - 4));
+  const endPage = Math.min(totalPages, startPage + 4);
+  for (let targetPage = startPage; targetPage <= endPage; targetPage++) {
+    createButton(targetPage, targetPage, false, targetPage === page);
+  }
+
+  createButton('›', page + 1, page === totalPages);
+  createButton('»', totalPages, page === totalPages);
 }
 
 function _renderVehicleCard(v) {
@@ -295,7 +382,7 @@ function _renderDetailPage(container, v, techItems, normItems, typeItems, active
          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 15h18l-1.5-5.1A2 2 0 0 0 17.6 8H7a2 2 0 0 0-1.9 1.4L3 15Z"/><path d="M4 15v3h2m12 0h2v-3"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
        </div>`
     : `<div class="vehicle-detail-image-fallback is-visible">
-         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 15h18l-1.5-5.1A2 2 0 0 0 17.6 8H7a2 2 0 0 0-1.9 1.4L3 15Z"/><path d="M4 15v3h2m12 0h2v-3"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/></svg>
+         <i class="fa-solid fa-screwdriver-wrench" style="font-size: 2rem;color:var(--color-bg-deep);"></i>
        </div>`;
 
   const techCount = techItems.filter((i) => i.file_path).length;
@@ -352,7 +439,7 @@ function _renderDetailPage(container, v, techItems, normItems, typeItems, active
           </div>
           <div class="card-body" style="padding:var(--space-3);">
             <div style="margin-bottom:var(--space-3);">
-              <span class="text-xs text-muted">Ngành hiện tại: </span>
+              <span class="text-xs text-muted">Phân loại hiện tại: </span>
               <span class="badge ${v.vehicle_type_name ? 'badge-info' : 'badge-neutral'}" style="font-size:11px;">
                 ${v.vehicle_type_name || 'Chưa phân loại'}
               </span>
@@ -1018,9 +1105,9 @@ async function openVehicleTypeManager() {
     wrap.querySelectorAll('.btn-tm-delete').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const confirmed = await modal.confirm({
-          title: 'Xóa Ngành', type: 'danger', confirmText: 'Xóa',
+          title: 'Xóa Phân loại', type: 'danger', confirmText: 'Xóa',
           message: `Bạn có chắc chắn muốn xóa!"${btn.dataset.name}"?`,
-          sub: 'Bạn không thể xóa nếu dữ liệu đang tham chiếu đến ngành này".',
+          sub: 'Bạn không thể xóa nếu dữ liệu đang tham chiếu đến phân loại này".',
         });
         if (!confirmed) return;
         const res = await window.electronAPI.invoke('vehicleType:delete', { id: parseInt(btn.dataset.id) });
@@ -1043,7 +1130,7 @@ async function openVehicleTypeManager() {
   await _refresh();
 
   modal.open({
-    title: 'Quản lý phân loại ngành',
+    title: 'Quản lý phân loại trang bị',
     content: wrap,
     size: 'md',
     buttons: [{ label: 'Đóng', class: 'btn-secondary', action: (c) => c() }],
@@ -1057,7 +1144,7 @@ function openVehicleTypeForm(item, onSave) {
   const content = document.createElement('div');
   content.innerHTML = `
     <div class="form-group">
-      <label class="form-label required">Ngành</label>
+      <label class="form-label required">Phân loại</label>
       <input type="text" class="form-control" id="vtf-name"
         value="${item?.vehicle_type_name || ''}" placeholder="VD: NGÀNH XE MÁY CÔNG BINH" />
     </div>
